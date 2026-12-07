@@ -1,0 +1,97 @@
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache,no-store,must-revalidate"><title>VKVTT · Who Teaches?</title><link rel="stylesheet" href="vkv-black-gold-screen.css?v=20260908-blackgold-2"><script src="./vkv-theme.js?v=20260916-comprehensive-leave-1"></script>
+<style>:root{--ink:#17364f;--muted:#617685;--line:#cbdce5;--bg:#edf6f1;--green:#e7f6ea;--amber:#fff5d9;--red:#fde8e8}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif}header{background:#123d68;color:#fff;padding:16px}.wrap{max-width:1080px;margin:auto;padding:0 14px}.head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}main{padding-bottom:50px}.card{background:#fff;border:1px solid var(--line);border-radius:17px;padding:17px;margin:14px 0;box-shadow:0 4px 16px #17324d0d}.status{padding:11px 13px;border-radius:11px;border:1px solid #c9dfe9;background:#eef7fb}.ok{background:var(--green);border-color:#acd5b5}.warn{background:var(--amber);border-color:#e3cc86}.btn,button{display:inline-block;padding:9px 12px;border:1px solid #b9ced9;border-radius:10px;background:#e7f2f7;color:var(--ink);text-decoration:none;font-weight:800;cursor:pointer;font:inherit;font-weight:800}.hide{display:none!important}.small{font-size:.88rem;color:var(--muted);line-height:1.45}.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end}label{display:block;font-size:.8rem;color:var(--muted);margin-bottom:4px;font-weight:700}input,select{width:100%;padding:10px;border:1px solid #c7d5de;border-radius:9px;background:#fff;color:var(--ink);font:inherit}.day{border:1px solid rgba(130,160,180,.45);border-radius:14px;padding:13px 14px;margin:10px 0;background:transparent;color:inherit}.day.busy{border-left:6px solid #d08a12;background:rgba(208,138,18,.10)}.day.none{opacity:.7}.dayHead h3{color:inherit}.dayHead{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}.dayHead h3{margin:0;font-size:1.05rem}.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.chip{font-size:.8rem;font-weight:800;padding:4px 9px;border-radius:999px;border:1px solid #c9dbe4;background:#eef6fa}.chip.lv{background:#e5f2ff;border-color:#a9c9ea}.chip.hf{background:#fff0e2;border-color:#ebc79f}.chip.od{background:#e7f6ea;border-color:#acd5b5}.chip.pd{background:#f3eefc;border-color:#cdbdea}table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #e1eaef;vertical-align:top}th{font-size:.78rem;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}.tag{font-size:.75rem;font-weight:800;padding:2px 7px;border-radius:7px;background:#f3eefc;border:1px solid #cdbdea;white-space:nowrap}.tablewrap{overflow-x:auto}textarea{width:100%;min-height:150px;padding:10px;border:1px solid #c7d5de;border-radius:9px;font:inherit;background:#fff;color:var(--ink)}.miss{color:#a14b00;font-weight:700}.tname{font-weight:800}.cov{font-size:.8rem;color:var(--muted)}</style></head>
+<body><header><div class="wrap head"><div><h1 style="margin:0">🔎 Who Teaches?</h1><div>Find the teacher of any class and subject from the active timetable</div></div><div><a class="btn" href="admin-dashboard.html">← Admin Dashboard</a> <a class="btn" href="./">🏠 Home</a></div></div></header>
+<main class="wrap">
+<section class="card"><div id="gate" class="status">Checking access…</div></section>
+<section id="tool" class="hide">
+ <div class="card">
+  <h2 style="margin-top:0">Paste a list</h2>
+  <div class="small">One class per line, followed by its subject(s). Commas separate several subjects. You can paste straight from Excel or a typed list, for example:<br><code>III (Vivek) English</code> · <code>X (V) English, Assamese</code> · <code>XI (Sci) English, Maths, PE</code></div>
+  <textarea id="list" placeholder="III (Vivek)   English&#10;III (A)   Hindi&#10;X (V)   English, Assamese&#10;XII (Arts)   English, PE"></textarea>
+  <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button id="find" type="button">🔎 Find teachers</button><button id="copy" type="button" class="hide">📋 Copy as text</button><button id="clear" type="button">Clear</button></div>
+  <div id="result" style="margin-top:12px"></div>
+ </div>
+ <div class="card">
+  <h2 style="margin-top:0">Browse a class</h2>
+  <div class="filters"><div><label for="cls">Class</label><select id="cls"></select></div></div>
+  <div id="classView" style="margin-top:12px"></div>
+ </div>
+ <p class="small" id="loaded"></p>
+</section>
+</main>
+<script type="module">
+import{initializeApp,getApps,getApp}from'https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js';
+import{getAuth,onAuthStateChanged,setPersistence,browserLocalPersistence}from'https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js';
+import{getFirestore,doc,getDoc}from'https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore-lite.js';
+const cfg={apiKey:'AIzaSyDheZpyXghd1aQ9_RLhwpacVriG__wNZW4',authDomain:'vkv-nalbari-timetable.firebaseapp.com',projectId:'vkv-nalbari-timetable',storageBucket:'vkv-nalbari-timetable.firebasestorage.app',messagingSenderId:'791432856951',appId:'1:791432856951:web:61324065a54bef30f98d72'},app=getApps().length?getApp():initializeApp(cfg),auth=getAuth(app),db=getFirestore(app);
+await setPersistence(auth,browserLocalPersistence).catch(()=>{});
+const $=id=>document.getElementById(id),mail=v=>String(v||'').trim().toLowerCase(),norm=v=>String(v??'').trim().toLowerCase().replace(/[\s_-]+/g,''),txt=v=>String(v??'').trim();
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=s=>{const m=String(s||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?`${m[3]}/${m[2]}/${m[1]}`:String(s||'')};
+const today=(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})();
+/* ---- access: Principal/Admin and Managers ---- */
+function tokens(p){const out=[];const collect=v=>{if(v==null)return;if(typeof v==='string'){out.push(v);return}if(Array.isArray(v)){v.forEach(collect);return}if(typeof v==='object')for(const[k,x]of Object.entries(v)){if(x===true||x==='true'||x===1)out.push(k);else if(typeof x==='string'||Array.isArray(x)||typeof x==='object')collect(x)}};for(const k of['role','roles','delegatedRoles','responsibilities','authorities','permissions','access','duties','delegatedDuties','assignedRoles','features','capabilities'])collect(p?.[k]);for(const[k,v]of Object.entries(p||{}))if(v===true&&/(admin|principal|manager)/i.test(k))out.push(k);return out.map(norm).filter(Boolean)}
+const isAdmin=p=>tokens(p).some(x=>['admin','principal','principaladmin','superadmin'].includes(x)),isManager=p=>tokens(p).includes('manager');
+async function profiles(u){let uidP=null,emailP=null;try{const s=await getDoc(doc(db,'authorizedUsers',u.uid));if(s.exists()&&s.data().active!==false)uidP=s.data()}catch(_){}const e=mail(u.email);if(e)try{const s=await getDoc(doc(db,'viewerEmails',e));if(s.exists()&&s.data().active!==false)emailP=s.data()}catch(_){}return{uidP,emailP}}
+/* ---- classes ---- */
+const ROMAN='XII|XI|IX|X|VIII|VII|VI|IV|V|III|II|I';
+const SEC={vivek:'V',v:'V',anand:'A',a:'A',sci:'SCI',science:'SCI',arts:'HUM',art:'HUM',hum:'HUM',humanities:'HUM',com:'COM',commerce:'COM'};
+function classKey(name){const s=txt(name).replace(/\./g,' ');let m=s.match(/^\s*(?:BV|BALVATIKA)\s*-?\s*(\d)\s*[-\s(]*([A-Za-z]*)/i);if(m){const sec=m[2]?(SEC[m[2].toLowerCase()]||m[2].toUpperCase()):'';return'BV'+m[1]+'|'+sec}m=s.match(new RegExp('^\\s*(?:class\\s*)?('+ROMAN+')(?![A-Za-z])\\s*[-–(:\\s]*\\s*([A-Za-z]*)','i'));if(!m)return'';const sec=m[2]?(SEC[m[2].toLowerCase()]||m[2].toUpperCase()):'';return m[1].toUpperCase()+'|'+sec}
+/* ---- subjects ---- */
+const SYN=[['english','eng','engl','englishlanguage','englang','englit'],['hindi','hin','hind'],['assamese','ass','asm','assam','asse'],['sanskrit','skt','san','sans'],['bengali','ben','beng'],['maths','math','mathematics','mat','mth','maths(std)','mathsstd','mathsbasic','appliedmaths'],['evs','e.v.s.','evsc','environmentalstudies','environment','env'],['science','sci','gensci','generalscience','sc'],['socialscience','sst','sos','socsci','ss','socialstudies'],['pe','p.e.','phyedu','physicaleducation','ped','phed','physed','games','sports'],['physics','phy','phys'],['chemistry','chem','che'],['biology','bio'],['computer','comp','cs','computerscience','ip','informaticspractices','it','ict'],['history','his','hist'],['geography','geo','geog'],['politicalscience','pol','polsci','ps'],['economics','eco','econ'],['accountancy','acc','accounts'],['businessstudies','bst','bs'],['music','mus'],['art','drawing','artedu','arteducation'],['gk','generalknowledge'],['moralscience','moral','valueeducation','ve'],['yoga'],['library','lib']];
+const sn=v=>norm(v).replace(/[.()]/g,'');
+let SUBMAP={};
+function subjectFamily(user){const u=sn(user);const fam=new Set([u]);for(const g of SYN){const gs=g.map(sn);if(gs.includes(u))gs.forEach(x=>fam.add(x))}for(const[alias,full]of Object.entries(SUBMAP)){const fs=(Array.isArray(full)?full:[full]).map(sn);if(fs.some(f=>fam.has(f)))fam.add(sn(alias))}return fam}
+function subjectMatches(user,alias){const a=sn(alias);if(!a)return false;const fam=subjectFamily(user);if(fam.has(a))return true;for(const g of SYN){const gs=g.map(sn);if(gs.includes(a)&&[...fam].some(f=>gs.includes(f)))return true}return false}
+function fullName(alias){const f=SUBMAP[alias]||SUBMAP[txt(alias).toUpperCase()];const v=Array.isArray(f)?f[0]:f;return v&&sn(v)!==sn(alias)?v:''}
+/* ---- timetable index ---- */
+let M={},TEACH=new Map(),CODES=[],INDEX=new Map(),CLASSES=[];
+function buildIndex(){
+ TEACH=new Map();for(const t of[...(M.teachers||[]),...(M.nonTeachingStaff||[])]){if(!t)continue;const c=txt(t.code||t.shortCode||t.teacherShortCode);if(c&&!TEACH.has(c))TEACH.set(c,{code:c,name:txt(t.name||t.fullName||c),active:t.active!==false&&!t.archived})}
+ for(const r of(M.temporaryReplacements||[])){const c=txt(r&&r.tempCode);if(c&&!TEACH.has(c))TEACH.set(c,{code:c,name:txt(r.tempName||c)+' (temporary)',active:true})}
+ CODES=[...TEACH.keys()].sort((a,b)=>b.length-a.length);
+ const re=c=>new RegExp('(^|[^A-Za-z0-9])'+c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=$|[^A-Za-z0-9])','g');
+ const codesIn=t=>CODES.filter(c=>re(c).test(t));
+ INDEX=new Map();const clsNames=new Set();
+ for(const r of(M.records||[])){if(!r||!r.class||!r.entry)continue;clsNames.add(r.class);const key=classKey(r.class)||('RAW|'+r.class);const entry=txt(r.entry),recCodes=Array.isArray(r.codes)&&r.codes.length?r.codes.map(txt):codesIn(entry);
+  for(const part of entry.split(/\s*(?:;|\||\+|,|\s\/\s|\s&\s)\s*/)){if(!part)continue;let codes=codesIn(part),subj=part;for(const c of codes)subj=subj.replace(re(c),'$1');subj=subj.replace(/[\s\-\/,&:]+$/g,'').replace(/^[\s\-\/,&:]+/g,'').trim();if(!codes.length)codes=recCodes;if(!subj)continue;
+   const cmap=INDEX.get(key)||new Map();INDEX.set(key,cmap);const s=cmap.get(subj)||{alias:subj,classNames:new Set(),teachers:new Map()};cmap.set(subj,s);s.classNames.add(r.class);for(const c of codes)s.teachers.set(c,(s.teachers.get(c)||0)+1)}}
+ CLASSES=[...clsNames].sort((a,b)=>{const ka=classKey(a),kb=classKey(b);const order=k=>{const r=k.split('|')[0];const R=['BV1','BV2','BV3','I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];return R.indexOf(r)}; return order(ka)-order(kb)||a.localeCompare(b)});
+}
+function coverNote(code){const r=(M.temporaryReplacements||[]).find(x=>x&&x.active!==false&&!x.archived&&x.coverage!=='selected'&&txt(x.originalCode)===code&&today>=x.startDate&&today<=(x.endDate||x.startDate));return r?`covered by ${txt(r.tempName||r.tempCode)} until ${fmt(r.endDate)}`:''}
+function teacherList(s){return[...s.teachers.entries()].sort((a,b)=>b[1]-a[1]).map(([c,n])=>{const t=TEACH.get(c)||{name:c};const cov=coverNote(c);return{code:c,name:t.name,periods:n,cov,inactive:t.active===false}})}
+function teacherHtml(list){return list.map(t=>`<div><span class="tname">${esc(t.name)}</span> <span class="small">(${esc(t.code)} · ${t.periods} period${t.periods===1?'':'s'}/week)</span>${t.inactive?' <span class="miss">inactive</span>':''}${t.cov?`<div class="cov">${esc(t.cov)}</div>`:''}</div>`).join('')}
+/* ---- paste-a-list ---- */
+function parseLines(text){const out=[];for(let line of String(text||'').split(/\r?\n/)){line=line.replace(/\t/g,'  ').trim();if(!line||/^class\s*\/?\s*section/i.test(line))continue;const m=line.match(new RegExp('^((?:class\\s*)?(?:BV\\s*\\d|'+ROMAN+')(?![A-Za-z])\\s*(?:\\(\\s*[A-Za-z.]+\\s*\\)|[-–]\\s*[A-Za-z.]+|\\s+(?:vivek|anand|sci|science|arts|hum|humanities|commerce|[AV])\\b)?)\\s*[:–—-]?\\s*(.*)$','i'));if(!m){out.push({cls:line,subjects:[],bad:true});continue}const subs=m[2].split(/\s*(?:,|;|\/|\band\b|&)\s*/i).map(x=>x.trim()).filter(Boolean);out.push({cls:m[1].trim(),subjects:subs.length?subs:['']})}return out}
+let lastText='';
+function find(){const items=parseLines($('list').value);if(!items.length){$('result').innerHTML='<div class="status warn">Paste or type at least one line.</div>';return}
+ const rows=[],plain=[];
+ for(const it of items){if(it.bad){rows.push(`<tr><td colspan="3" class="miss">Could not read the class in: “${esc(it.cls)}”</td></tr>`);continue}
+  const key=classKey(it.cls),cmap=INDEX.get(key);
+  for(const sub of it.subjects){
+   if(!cmap){rows.push(`<tr><td>${esc(it.cls)}</td><td>${esc(sub)}</td><td class="miss">Class not found in the active timetable</td></tr>`);plain.push(`${it.cls} – ${sub}: class not found`);continue}
+   const hits=[...cmap.values()].filter(s=>subjectMatches(sub,s.alias));
+   if(!hits.length){rows.push(`<tr><td>${esc(it.cls)}</td><td>${esc(sub)}</td><td><span class="miss">Subject not found for this class.</span><div class="small">Its subjects: ${[...cmap.keys()].sort().map(esc).join(', ')}</div></td></tr>`);plain.push(`${it.cls} – ${sub}: not found`);continue}
+   const merged=new Map();hits.forEach(h=>h.teachers.forEach((n,c)=>merged.set(c,(merged.get(c)||0)+n)));const list=teacherList({teachers:merged});
+   const shown=hits.map(h=>h.alias).join(', ');
+   rows.push(`<tr><td>${esc(it.cls)}<div class="small">${esc([...new Set(hits.flatMap(h=>[...h.classNames]))].join(', '))}</div></td><td>${esc(sub)}<div class="small">timetable: ${esc(shown)}</div></td><td>${teacherHtml(list)}</td></tr>`);
+   plain.push(`${it.cls} – ${sub}: ${list.map(t=>t.name+(t.cov?` (${t.cov})`:'')).join(', ')}`)}}
+ $('result').innerHTML=`<div class="tablewrap"><table><thead><tr><th>Class</th><th>Subject</th><th>Teacher(s)</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+ lastText=plain.join('\n');$('copy').classList.toggle('hide',!lastText)}
+$('find').onclick=find;$('clear').onclick=()=>{$('list').value='';$('result').innerHTML='';$('copy').classList.add('hide')};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(lastText);$('copy').textContent='✅ Copied'}catch(_){prompt('Copy this text:',lastText)}setTimeout(()=>$('copy').textContent='📋 Copy as text',1800)};
+/* ---- browse a class ---- */
+function showClass(){const name=$('cls').value;if(!name){$('classView').innerHTML='';return}const cmap=INDEX.get(classKey(name)||('RAW|'+name));if(!cmap){$('classView').innerHTML='<div class="small">No timetable entries for this class.</div>';return}
+ const rows=[...cmap.values()].sort((a,b)=>a.alias.localeCompare(b.alias)).map(s=>{const fn=fullName(s.alias);return`<tr><td><b>${esc(s.alias)}</b>${fn?`<div class="small">${esc(fn)}</div>`:''}</td><td>${teacherHtml(teacherList(s))}</td></tr>`});
+ $('classView').innerHTML=`<div class="tablewrap"><table><thead><tr><th>Subject</th><th>Teacher(s)</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`}
+$('cls').onchange=showClass;
+async function load(){const[ms,qc]=await Promise.all([getDoc(doc(db,'master','current')),getDoc(doc(db,'qbConfig','current')).catch(()=>null)]);const raw=ms.exists()?ms.data()||{}:{},wrapped=raw.data&&typeof raw.data==='object'?raw.data:{};M={...raw,...wrapped};SUBMAP=(qc&&qc.exists()&&qc.data().subjectNameMap)||{};buildIndex();
+ $('cls').innerHTML='<option value="">Choose a class…</option>'+CLASSES.map(c=>`<option>${esc(c)}</option>`).join('');
+ $('loaded').textContent=`Active timetable loaded: ${CLASSES.length} classes, ${(M.records||[]).length} entries. Periods per week are counted from the timetable.`}
+window.__WT={classKey,parseLines,subjectMatches};
+onAuthStateChanged(auth,async u=>{const gate=$('gate');$('tool').classList.add('hide');
+ if(!u){gate.className='status warn';gate.textContent='Please sign in from VKVTT Home first.';return}
+ try{const{uidP,emailP}=await profiles(u);if(!(isAdmin(uidP)||isManager(uidP)||isManager(emailP))){gate.className='status warn';gate.textContent='This page is for the Principal/Admin and Managers.';return}
+  gate.className='status ok';gate.textContent='Access confirmed.';$('tool').classList.remove('hide');await load()}
+ catch(e){gate.className='status warn';gate.textContent='Could not load the timetable: '+(e.message||e)}});
+</script></body></html>
