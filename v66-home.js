@@ -780,14 +780,14 @@ function allotEmergency(encKey,code,p){if(!ensureProxyEditable())return;
 }
 function removeEmergency(encKey){if(!ensureProxyEditable())return;let k=decodeURIComponent(encKey),d=supervisionData();delete d[k];saveSupervisionData(d);showAllProxyNeeds();renderLeave()}
 function candidateList(p,key){
- const day=proxyDayName(), statuses=leaveData(proxyDateKey()), allot=allotData();
+ const day=proxyDayName(), statuses=leaveData(proxyDateKey()), allot=allotData(), stale=staleAllotKeys();
  return operationalTeachers(proxyDateKey()).filter(t=>{
    if(activeReplacementForOriginal(t.code,proxyDateKey()))return false;
    if(!visitorOfferedForProxy(t,proxyDateKey()))return false;
    if(operationalRecords(proxyDateKey()).some(x=>x.day===day&&Number(x.period)===Number(p)&&Array.isArray(x.codes)&&x.codes.includes(t.code)))return false;
    if((((VERIFIED_SUPPLEMENTAL_SLOTS()[t.code]||{})[day]||[]).map(Number)).includes(Number(p)))return false;
    if(statuses.some(o=>o.code===t.code&&activeLeaveAt(o,Number(p))))return false;
-   if(Object.entries(allot).some(([k,x])=>k!==key&&x&&x.day===day&&Number(x.period)===Number(p)&&x.code===t.code))return false;
+   if(Object.entries(allot).some(([k,x])=>k!==key&&!stale.has(k)&&x&&x.day===day&&Number(x.period)===Number(p)&&x.code===t.code))return false;
    return true;
  }).map(t=>({code:t.code,name:t.name,temporary:!!t.temporary,originalCode:t.originalCode||"",regular:dailyRegularLoad(t.code,day),proxies:proxyCount(t.code),total:totalLoad(t.code,day),warn:continuousWarning(t.code,Number(p))}))
  .sort((a,b)=>a.total-b.total||a.proxies-b.proxies||a.name.localeCompare(b.name));
@@ -1198,3 +1198,25 @@ renderHistory=function(){
   const block=(title,rows)=>'<h3>'+title+'</h3>'+(rows.length?rows.map(o=>{const t=teacherByEffectiveCode(o.code,date);return '<div>'+esc(t?t.name:o.code)+' ('+esc(o.code)+') — '+esc(statusLabel(o))+'</div>'}).join(''):'None');
   out.innerHTML='<b>'+displayDate(date)+' · '+esc(day)+'</b>'+block('Regular Leave',groups.leave)+block('Duty Leave · OD / Special Assignment',groups.duty)+block('Operational Status · Vacant Position',groups.operational)+'<h3>Normal Proxy Allotments</h3>'+(allots.length?allots.map(x=>'<div>'+PL(x.period)+' — '+esc(x.name)+' ('+esc(x.code)+') — Regular '+esc(x.regular)+' + Proxy '+esc(x.proxyNumber)+' = '+esc(x.total)+'</div>').join(''):'None');
 };
+
+/* ---------- Leftover proxy allotments ----------
+   An allotment is "leftover" when the period it was made for no longer needs a proxy on that date:
+   the leave was cancelled or changed, a temporary teacher now covers the period, or the class period
+   was blocked. Leftovers no longer stop the teacher from being chosen for another proxy, and they are
+   listed above the proxy needs with a Remove button. Nothing is removed automatically. */
+function staleAllotKeys(date=proxyDateKey()){
+ try{const a=allotData(date),keys=Object.keys(a);if(!keys.length)return new Set();
+  const day=dayNameForDate(date),valid=new Set(proxyRows(date).map(r=>day+"|"+r.period+"|"+r.className+"|"+r.code));
+  return new Set(keys.filter(k=>!valid.has(k)))}catch(e){return new Set()}
+}
+function staleAllotPanel(){
+ const out=E("allotResult");if(!out)return;const old=E("staleAllotPanel");if(old)old.remove();
+ const stale=[...staleAllotKeys()];if(!stale.length)return;const a=allotData();
+ const rows=stale.map(k=>{const x=a[k]||{},parts=k.split("|"),abs=teacherByEffectiveCode(parts[3]||"",proxyDateKey());return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0"><span>'+esc(PL(Number(x.period||parts[1])))+' · '+esc(parts[2]||"")+' · for '+esc(abs?abs.name:(parts[3]||""))+' → <b>'+esc(x.name||x.code||"")+'</b></span><button class="smallbtn" onclick="removeStaleAllot(\''+encodeURIComponent(k)+'\')">Remove</button></div>'}).join("");
+ const div=document.createElement("div");div.id="staleAllotPanel";div.className="warn";div.style.marginBottom="10px";
+ div.innerHTML='<b>⚠ '+stale.length+' leftover allotment'+(stale.length===1?'':'s')+'</b><div class="small">These periods no longer need a proxy (leave cancelled or changed, covered by a temporary teacher, or class period blocked). The teachers are already free for other proxies; remove the entries to tidy the record and the published list.</div>'+rows+(stale.length>1?'<button class="smallbtn" style="margin-top:6px" onclick="removeAllStaleAllots()">Remove all leftovers</button>':'');
+ out.prepend(div);
+}
+function removeStaleAllot(encKey){if(!ensureProxyEditable())return;const k=decodeURIComponent(encKey),a=allotData();delete a[k];saveAllotData(a);renderActiveProxyView();renderLeave()}
+function removeAllStaleAllots(){if(!ensureProxyEditable())return;const stale=[...staleAllotKeys()];if(!stale.length)return;if(!confirm('Remove '+stale.length+' leftover allotment(s)?'))return;const a=allotData();stale.forEach(k=>delete a[k]);saveAllotData(a);renderActiveProxyView();renderLeave()}
+(function(){const wrap=name=>{const f=window[name];if(typeof f!=="function"||f.__staleWrapped)return;const g=function(){const r=f.apply(this,arguments);try{staleAllotPanel()}catch(e){}return r};g.__staleWrapped=true;window[name]=g};wrap("showAllProxyNeeds");wrap("renderProxyPeriod")})();
