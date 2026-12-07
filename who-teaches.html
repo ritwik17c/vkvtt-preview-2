@@ -7,7 +7,7 @@
  <div class="card">
   <h2 style="margin-top:0">Paste a list</h2>
   <div class="small">One class per line, followed by its subject(s). Commas separate several subjects. You can paste straight from Excel or a typed list, for example:<br><code>III (Vivek) English</code> · <code>X (V) English, Assamese</code> · <code>XI (Sci) English, Maths, PE</code></div>
-  <div style="margin:10px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="btn" style="margin:0;cursor:pointer">🖼 Read from an image<input id="img" type="file" accept="image/*" style="display:none"></label><span id="ocrStatus" class="small">A photo or screenshot of a typed list or table. The text appears in the box below for you to check before searching. The image stays on this device.</span></div>
+  <div style="margin:10px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button id="mic" type="button" class="hide">🎤 Dictate</button><label class="btn" style="margin:0;cursor:pointer">🖼 Read from an image<input id="img" type="file" accept="image/*" style="display:none"></label><span id="ocrStatus" class="small">A photo or screenshot of a typed list or table. The text appears in the box below for you to check before searching. The image stays on this device.</span></div>
   <textarea id="list" placeholder="III (Vivek)   English&#10;III (A)   Hindi&#10;X (V)   English, Assamese&#10;XII (Arts)   English, PE"></textarea>
   <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button id="find" type="button">🔎 Find teachers</button><button id="copy" type="button" class="hide">📋 Copy as text</button><button id="clear" type="button">Clear</button></div>
   <div id="result" style="margin-top:12px"></div>
@@ -118,6 +118,20 @@ $('img').onchange=async e=>{const f=e.target.files&&e.target.files[0];e.target.v
   const t=cleanOcr(data.text);if(!t){st.textContent='No class lines could be read from this image. Try a clearer, straight photo, or type the list.';return}
   $('list').value=t;st.textContent=`Read ${t.split('\n').length} line(s). Please check them against the image, correct any slip, then click “Find teachers”.`;$('list').focus()}
  catch(err){st.textContent='Could not read the image: '+(err.message||err)}};
+/* ---- dictation (browser speech recognition; Chrome / Edge) ---- */
+const NUM={one:'I',two:'II',three:'III',four:'IV',five:'V',six:'VI',seven:'VII',eight:'VIII',nine:'IX',ten:'X',eleven:'XI',twelve:'XII','1':'I','2':'II','3':'III','4':'IV','5':'V','6':'VI','7':'VII','8':'VIII','9':'IX','10':'X','11':'XI','12':'XII'};
+function spokenToLine(t){let x=' '+String(t||'').toLowerCase().replace(/[.?!]/g,' ')+' ';
+ x=x.replace(/\s(comma|kama)\s/g,', ').replace(/\s(and|aur)\s/g,', ').replace(/\b(class|standard|std)\s+/g,'');
+ x=x.replace(/\be\s*v\s*s\b/g,'EVS').replace(/\bp\s*e\b/g,'PE').replace(/\bp\s*h\s*e\b/g,'PHE').replace(/\bs\s*s\s*t\b/g,'SST').replace(/\bmath\b/g,'maths');
+ x=x.trim().replace(/^(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})\b/,m=>NUM[m]||m);
+ return x.split(/\s+/).map(w=>/^[IVX]+$/.test(w)||/^(EVS|PE|PHE|SST)$/.test(w)?w:w.replace(/^([a-z])/,c=>c.toUpperCase())).join(' ').replace(/\s+,/g,',')}
+(()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;const btn=$('mic');btn.classList.remove('hide');let rec=null,on=false;
+ const stop=()=>{on=false;btn.textContent='🎤 Dictate';try{rec&&rec.stop()}catch(_){}};
+ btn.onclick=()=>{if(on)return stop();rec=new SR();rec.lang='en-IN';rec.continuous=true;rec.interimResults=false;
+  rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal){const parts=e.results[i][0].transcript.split(/\b(?:next line|new line|next)\b/i);for(const p of parts){const line=spokenToLine(p);if(line){const box=$('list');box.value=(box.value.trim()?box.value.replace(/\s*$/,'')+'\n':'')+line}}}};
+  rec.onerror=e=>{$('ocrStatus').textContent=e.error==='not-allowed'?'Microphone permission was refused. Allow the microphone for this site in the browser, then try again.':'Dictation stopped: '+e.error;stop()};
+  rec.onend=()=>{if(on)try{rec.start()}catch(_){stop()}};
+  on=true;btn.textContent='⏹ Stop dictation';$('ocrStatus').textContent='Listening… Say one class and its subjects, then pause; e.g. “three Vivek maths”, pause, “ten Anand English comma Assamese”. Say “next line” to start a new line. Click Stop when done.';try{rec.start()}catch(_){stop()}}})();
 $('find').onclick=find;$('clear').onclick=()=>{$('list').value='';$('result').innerHTML='';$('copy').classList.add('hide')};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(lastText);$('copy').textContent='✅ Copied'}catch(_){prompt('Copy this text:',lastText)}setTimeout(()=>$('copy').textContent='📋 Copy as text',1800)};
 /* ---- browse a class ---- */
@@ -128,7 +142,7 @@ $('cls').onchange=showClass;
 async function load(){const[ms,qc]=await Promise.all([getDoc(doc(db,'master','current')),getDoc(doc(db,'qbConfig','current')).catch(()=>null)]);const raw=ms.exists()?ms.data()||{}:{},wrapped=raw.data&&typeof raw.data==='object'?raw.data:{};M={...raw,...wrapped};SUBMAP=(qc&&qc.exists()&&qc.data().subjectNameMap)||{};buildIndex();
  $('cls').innerHTML='<option value="">Choose a class…</option>'+CLASSES.map(c=>`<option>${esc(c)}</option>`).join('');
  $('loaded').textContent=`Active timetable loaded: ${CLASSES.length} classes, ${(M.records||[]).length} entries. Periods per week are counted from the timetable.`}
-window.__WT={classKey,parseLines,subjectMatches,cleanOcr};
+window.__WT={classKey,parseLines,subjectMatches,cleanOcr,spokenToLine};
 onAuthStateChanged(auth,async u=>{const gate=$('gate');$('tool').classList.add('hide');
  if(!u){gate.className='status warn';gate.textContent='Please sign in from VKVTT Home first.';return}
  try{const{uidP,emailP}=await profiles(u);if(!isAdmin(uidP)){gate.className='status warn';gate.textContent='This page is for the Principal only.';return}
