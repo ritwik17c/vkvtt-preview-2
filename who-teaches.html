@@ -30,7 +30,7 @@ const $=id=>document.getElementById(id),mail=v=>String(v||'').trim().toLowerCase
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=s=>{const m=String(s||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?`${m[3]}/${m[2]}/${m[1]}`:String(s||'')};
 const today=(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})();
-/* ---- access: Principal/Admin and Managers ---- */
+/* ---- access: Principal/Admin only ---- */
 function tokens(p){const out=[];const collect=v=>{if(v==null)return;if(typeof v==='string'){out.push(v);return}if(Array.isArray(v)){v.forEach(collect);return}if(typeof v==='object')for(const[k,x]of Object.entries(v)){if(x===true||x==='true'||x===1)out.push(k);else if(typeof x==='string'||Array.isArray(x)||typeof x==='object')collect(x)}};for(const k of['role','roles','delegatedRoles','responsibilities','authorities','permissions','access','duties','delegatedDuties','assignedRoles','features','capabilities'])collect(p?.[k]);for(const[k,v]of Object.entries(p||{}))if(v===true&&/(admin|principal|manager)/i.test(k))out.push(k);return out.map(norm).filter(Boolean)}
 const isAdmin=p=>tokens(p).some(x=>['admin','principal','principaladmin','superadmin'].includes(x)),isManager=p=>tokens(p).includes('manager');
 async function profiles(u){let uidP=null,emailP=null;try{const s=await getDoc(doc(db,'authorizedUsers',u.uid));if(s.exists()&&s.data().active!==false)uidP=s.data()}catch(_){}const e=mail(u.email);if(e)try{const s=await getDoc(doc(db,'viewerEmails',e));if(s.exists()&&s.data().active!==false)emailP=s.data()}catch(_){}return{uidP,emailP}}
@@ -128,7 +128,7 @@ async function load(){const[ms,qc]=await Promise.all([getDoc(doc(db,'master','cu
 window.__WT={classKey,parseLines,subjectMatches,cleanOcr};
 onAuthStateChanged(auth,async u=>{const gate=$('gate');$('tool').classList.add('hide');
  if(!u){gate.className='status warn';gate.textContent='Please sign in from VKVTT Home first.';return}
- try{const{uidP,emailP}=await profiles(u);if(!(isAdmin(uidP)||isManager(uidP)||isManager(emailP))){gate.className='status warn';gate.textContent='This page is for the Principal/Admin and Managers.';return}
+ try{const{uidP,emailP}=await profiles(u);if(!isAdmin(uidP)){gate.className='status warn';gate.textContent='This page is for the Principal only.';return}
   gate.className='status ok';gate.textContent='Access confirmed.';$('tool').classList.remove('hide');await load()}
  catch(e){gate.className='status warn';gate.textContent='Could not load the timetable: '+(e.message||e)}});
 </script></body></html>
