@@ -66,8 +66,10 @@ function buildIndex(){
   if(subs.length<2){p.codes.forEach(c=>put(p.key,p.cls,p.subj,c));if(!p.codes.length)put(p.key,p.cls,p.subj,'');continue}
   const left=[];
   if(subs.length===p.codes.length&&!p.codes.some(c=>subs.some(x=>teaches(c,x)))){subs.forEach((x,i)=>put(p.key,p.cls,x,p.codes[i]));continue}
-  for(const c of p.codes){const own=subs.filter(x=>teaches(c,x));if(own.length===1)put(p.key,p.cls,own[0],c);else left.push(c)}
-  if(left.length)left.forEach(c=>put(p.key,p.cls,p.subj,c))}
+  const placed=new Set();for(const c of p.codes){const own=subs.filter(x=>teaches(c,x));if(own.length===1){put(p.key,p.cls,own[0],c);placed.add(own[0])}else left.push(c)}
+  /* If every subject but one already has its teacher, the remaining teachers take that one (e.g. Hindi/AS with the Assamese teacher known → the others teach Hindi). */
+  const open=subs.filter(x=>!placed.has(x));
+  if(left.length&&open.length===1)left.forEach(c=>put(p.key,p.cls,open[0],c));else if(left.length)left.forEach(c=>put(p.key,p.cls,p.subj,c))}
  CLASSES=[...clsNames].sort((a,b)=>{const ka=classKey(a),kb=classKey(b);const order=k=>{const r=k.split('|')[0];const R=['BV1','BV2','BV3','I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];return R.indexOf(r)}; return order(ka)-order(kb)||a.localeCompare(b)});
 }
 function coverNote(code){const r=(M.temporaryReplacements||[]).find(x=>x&&x.active!==false&&!x.archived&&x.coverage!=='selected'&&txt(x.originalCode)===code&&today>=x.startDate&&today<=(x.endDate||x.startDate));return r?`covered by ${txt(r.tempName||r.tempCode)} until ${fmt(r.endDate)}`:''}
