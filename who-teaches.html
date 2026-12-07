@@ -7,6 +7,7 @@
  <div class="card">
   <h2 style="margin-top:0">Paste a list</h2>
   <div class="small">One class per line, followed by its subject(s). Commas separate several subjects. You can paste straight from Excel or a typed list, for example:<br><code>III (Vivek) English</code> · <code>X (V) English, Assamese</code> · <code>XI (Sci) English, Maths, PE</code></div>
+  <div style="margin:10px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="btn" style="margin:0;cursor:pointer">🖼 Read from an image<input id="img" type="file" accept="image/*" style="display:none"></label><span id="ocrStatus" class="small">A photo or screenshot of a typed list or table. The text appears in the box below for you to check before searching. The image stays on this device.</span></div>
   <textarea id="list" placeholder="III (Vivek)   English&#10;III (A)   Hindi&#10;X (V)   English, Assamese&#10;XII (Arts)   English, PE"></textarea>
   <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button id="find" type="button">🔎 Find teachers</button><button id="copy" type="button" class="hide">📋 Copy as text</button><button id="clear" type="button">Clear</button></div>
   <div id="result" style="margin-top:12px"></div>
@@ -64,20 +65,39 @@ function teacherHtml(list){return list.map(t=>`<div><span class="tname">${esc(t.
 /* ---- paste-a-list ---- */
 function parseLines(text){const out=[];for(let line of String(text||'').split(/\r?\n/)){line=line.replace(/\t/g,'  ').trim();if(!line||/^class\s*\/?\s*section/i.test(line))continue;const m=line.match(new RegExp('^((?:class\\s*)?(?:BV\\s*\\d|'+ROMAN+')(?![A-Za-z])\\s*(?:\\(\\s*[A-Za-z.]+\\s*\\)|[-–]\\s*[A-Za-z.]+|\\s+(?:vivek|anand|sci|science|arts|hum|humanities|commerce|[AV])\\b)?)\\s*[:–—-]?\\s*(.*)$','i'));if(!m){out.push({cls:line,subjects:[],bad:true});continue}const subs=m[2].split(/\s*(?:,|;|\/|\band\b|&)\s*/i).map(x=>x.trim()).filter(Boolean);out.push({cls:m[1].trim(),subjects:subs.length?subs:['']})}return out}
 let lastText='';
+function lev(a,b){const m=a.length,n=b.length,d=Array.from({length:m+1},(_,i)=>[i,...Array(n).fill(0)]);for(let j=1;j<=n;j++)d[0][j]=j;for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[m][n]}
 function find(){const items=parseLines($('list').value);if(!items.length){$('result').innerHTML='<div class="status warn">Paste or type at least one line.</div>';return}
  const rows=[],plain=[];
  for(const it of items){if(it.bad){rows.push(`<tr><td colspan="3" class="miss">Could not read the class in: “${esc(it.cls)}”</td></tr>`);continue}
   const key=classKey(it.cls),cmap=INDEX.get(key);
   for(const sub of it.subjects){
    if(!cmap){rows.push(`<tr><td>${esc(it.cls)}</td><td>${esc(sub)}</td><td class="miss">Class not found in the active timetable</td></tr>`);plain.push(`${it.cls} – ${sub}: class not found`);continue}
-   const hits=[...cmap.values()].filter(s=>subjectMatches(sub,s.alias));
+   let hits=[...cmap.values()].filter(s=>subjectMatches(sub,s.alias)),guess=false;
+   if(!hits.length&&sub){const u=sn(sub);let best=null,bd=9;for(const s of cmap.values()){const cands=[sn(s.alias)];for(const g of SYN){const gs=g.map(sn);if(gs.includes(sn(s.alias)))cands.push(...gs)}for(const c of cands){const d=lev(u,c);if(d<bd){bd=d;best=s}}}if(best&&bd<=2&&u.length>=3){hits=[best];guess=true}}
    if(!hits.length){rows.push(`<tr><td>${esc(it.cls)}</td><td>${esc(sub)}</td><td><span class="miss">Subject not found for this class.</span><div class="small">Its subjects: ${[...cmap.keys()].sort().map(esc).join(', ')}</div></td></tr>`);plain.push(`${it.cls} – ${sub}: not found`);continue}
    const merged=new Map();hits.forEach(h=>h.teachers.forEach((n,c)=>merged.set(c,(merged.get(c)||0)+n)));const list=teacherList({teachers:merged});
    const shown=hits.map(h=>h.alias).join(', ');
-   rows.push(`<tr><td>${esc(it.cls)}<div class="small">${esc([...new Set(hits.flatMap(h=>[...h.classNames]))].join(', '))}</div></td><td>${esc(sub)}<div class="small">timetable: ${esc(shown)}</div></td><td>${teacherHtml(list)}</td></tr>`);
+   rows.push(`<tr><td>${esc(it.cls)}<div class="small">${esc([...new Set(hits.flatMap(h=>[...h.classNames]))].join(', '))}</div></td><td>${esc(sub)}<div class="small">timetable: ${esc(shown)}${guess?' <span class="miss">(closest match — please check)</span>':''}</div></td><td>${teacherHtml(list)}</td></tr>`);
    plain.push(`${it.cls} – ${sub}: ${list.map(t=>t.name+(t.cov?` (${t.cov})`:'')).join(', ')}`)}}
  $('result').innerHTML=`<div class="tablewrap"><table><thead><tr><th>Class</th><th>Subject</th><th>Teacher(s)</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
  lastText=plain.join('\n');$('copy').classList.toggle('hide',!lastText)}
+/* ---- read a list from an image (in the browser, with Tesseract.js) ---- */
+function cleanOcr(text){const out=[];for(let line of String(text||'').split(/\r?\n/)){line=line.replace(/[|_~“”‘’"«»`]+/g,' ').replace(/[—–]+/g,' ').replace(/\s+/g,' ').trim();if(!line)continue;
+ line=line.replace(/^([IVXTlLi1]+)(?=\s*[\(\-]|\s+[A-Za-z])/,m=>m.replace(/[TlLi1]/g,'I').toUpperCase());
+ line=line.replace(/\(\s*([A-Za-z]{1,8})\s*\)/,(m,a)=>'('+(/^v+$/i.test(a)?'V':/^a+$/i.test(a)?'A':a)+')').replace(/^([IVX]+)\(/,'$1 (');
+ if(parseLines(line).some(x=>!x.bad))out.push(line)}return out.join('\n')}
+function prep(img){const W=img.naturalWidth,H=img.naturalHeight,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.drawImage(img,0,0);const d=g.getImageData(0,0,W,H),p=d.data,gray=new Uint8Array(W*H);for(let i=0;i<W*H;i++)gray[i]=0.299*p[i*4]+0.587*p[i*4+1]+0.114*p[i*4+2];
+ const dark=i=>gray[i]<150,rowW=new Uint8Array(H),colW=new Uint8Array(W);for(let y=0;y<H;y++){let n=0;for(let x=0;x<W;x++)if(dark(y*W+x))n++;if(n>W*0.5)rowW[y]=1}for(let x=0;x<W;x++){let n=0;for(let y=0;y<H;y++)if(dark(y*W+x))n++;if(n>H*0.5)colW[x]=1}
+ const out=document.createElement('canvas');out.width=W*2;out.height=H*2;const o=out.getContext('2d'),od=o.createImageData(W,H);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,line=rowW[y]||rowW[y-1]||rowW[y+1]||colW[x]||colW[x-1]||colW[x+1],v=(!line&&dark(i))?0:255;od.data[i*4]=od.data[i*4+1]=od.data[i*4+2]=v;od.data[i*4+3]=255}
+ const t=document.createElement('canvas');t.width=W;t.height=H;t.getContext('2d').putImageData(od,0,0);o.imageSmoothingEnabled=false;o.drawImage(t,0,0,W*2,H*2);return out}
+function loadScript(src){return new Promise((ok,no)=>{if(window.Tesseract)return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('Could not load the text reader. Check the internet connection.'));document.head.appendChild(s)})}
+$('img').onchange=async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;const st=$('ocrStatus');
+ try{st.textContent='Reading the image… The first time, the text reader downloads (about 15 MB); this can take a minute.';await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+  const img=new Image();img.src=URL.createObjectURL(f);await img.decode();const canvas=prep(img);URL.revokeObjectURL(img.src);
+  const w=await Tesseract.createWorker('eng');await w.setParameters({tessedit_pageseg_mode:'6'});const{data}=await w.recognize(canvas);await w.terminate();
+  const t=cleanOcr(data.text);if(!t){st.textContent='No class lines could be read from this image. Try a clearer, straight photo, or type the list.';return}
+  $('list').value=t;st.textContent=`Read ${t.split('\n').length} line(s). Please check them against the image, correct any slip, then click “Find teachers”.`;$('list').focus()}
+ catch(err){st.textContent='Could not read the image: '+(err.message||err)}};
 $('find').onclick=find;$('clear').onclick=()=>{$('list').value='';$('result').innerHTML='';$('copy').classList.add('hide')};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(lastText);$('copy').textContent='✅ Copied'}catch(_){prompt('Copy this text:',lastText)}setTimeout(()=>$('copy').textContent='📋 Copy as text',1800)};
 /* ---- browse a class ---- */
@@ -88,7 +108,7 @@ $('cls').onchange=showClass;
 async function load(){const[ms,qc]=await Promise.all([getDoc(doc(db,'master','current')),getDoc(doc(db,'qbConfig','current')).catch(()=>null)]);const raw=ms.exists()?ms.data()||{}:{},wrapped=raw.data&&typeof raw.data==='object'?raw.data:{};M={...raw,...wrapped};SUBMAP=(qc&&qc.exists()&&qc.data().subjectNameMap)||{};buildIndex();
  $('cls').innerHTML='<option value="">Choose a class…</option>'+CLASSES.map(c=>`<option>${esc(c)}</option>`).join('');
  $('loaded').textContent=`Active timetable loaded: ${CLASSES.length} classes, ${(M.records||[]).length} entries. Periods per week are counted from the timetable.`}
-window.__WT={classKey,parseLines,subjectMatches};
+window.__WT={classKey,parseLines,subjectMatches,cleanOcr};
 onAuthStateChanged(auth,async u=>{const gate=$('gate');$('tool').classList.add('hide');
  if(!u){gate.className='status warn';gate.textContent='Please sign in from VKVTT Home first.';return}
  try{const{uidP,emailP}=await profiles(u);if(!(isAdmin(uidP)||isManager(uidP)||isManager(emailP))){gate.className='status warn';gate.textContent='This page is for the Principal/Admin and Managers.';return}
