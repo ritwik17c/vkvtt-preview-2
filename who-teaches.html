@@ -58,16 +58,24 @@ function buildIndex(){
  const parts=[];
  for(const r of(M.records||[])){if(!r||!r.class||!r.entry)continue;clsNames.add(r.class);const key=classKey(r.class)||('RAW|'+r.class);const entry=txt(r.entry),recCodes=Array.isArray(r.codes)&&r.codes.length?r.codes.map(txt):ordered(entry);
   for(const part of entry.split(/\s*(?:;|\||\+|,|\s\/\s|\s&\s)\s*/)){if(!part)continue;let codes=ordered(part),subj=part;for(const c of codes)subj=subj.replace(re(c),'$1');subj=subj.replace(/[\s\-\/,&:]+$/g,'').replace(/^[\s\-\/,&:]+/g,'').trim();if(!codes.length)codes=recCodes;if(!subj)continue;parts.push({key,cls:r.class,subj,codes})}}
- /* What each teacher teaches in single-subject entries (used to split combined entries such as "Hindi/AS" or "Maths/CS") */
- const profile=new Map();for(const p of parts){if(p.subj.includes('/'))continue;for(const c of p.codes){const set=profile.get(c)||new Set();set.add(p.subj);profile.set(c,set)}}
- const teaches=(c,sub)=>[...(profile.get(c)||[])].some(x=>subjectMatches(sub,x)||subjectMatches(x,sub));
+ /* What each teacher teaches, used to split combined entries such as "Hindi/AS", "Maths/CS" or "Bio/IT".
+    1. Subjects the teacher takes alone anywhere in the timetable.
+    2. Otherwise, the one subject shared by every combined entry the teacher appears in
+       (e.g. "Maths/CS" and "Bio/IT" → Computer/IT).
+    The order of names in an entry is never used as evidence. */
+ const famOf=x=>{const a=sn(x);for(let g=0;g<SYN.length;g++)if(SYN[g].map(sn).includes(a))return'G'+g;for(const[alias,full]of Object.entries(SUBMAP)){if(sn(alias)===a){const f=(Array.isArray(full)?full:[full])[0];if(f&&sn(f)!==a)return famOf(f)}}return'S'+a};
+ const single=new Map(),combos=new Map();
+ for(const p of parts){const subs=p.subj.includes('/')?p.subj.split('/').map(x=>x.trim()).filter(Boolean):[p.subj];
+  for(const c of p.codes){if(subs.length<2){const set=single.get(c)||new Set();set.add(famOf(subs[0]));single.set(c,set)}else{const l=combos.get(c)||[];l.push(new Set(subs.map(famOf)));combos.set(c,l)}}}
+ const known=new Map();
+ for(const c of new Set([...single.keys(),...combos.keys()])){const k=new Set(single.get(c)||[]);const l=combos.get(c)||[];if(l.length>=2){let inter=new Set(l[0]);for(const s2 of l.slice(1))inter=new Set([...inter].filter(x=>s2.has(x)));if(inter.size===1)inter.forEach(x=>k.add(x))}known.set(c,k)}
+ const teaches=(c,sub)=>(known.get(c)||new Set()).has(famOf(sub));
  const put=(key,cls,subj,code)=>{const cmap=INDEX.get(key)||new Map();INDEX.set(key,cmap);const s=cmap.get(subj)||{alias:subj,classNames:new Set(),teachers:new Map()};cmap.set(subj,s);s.classNames.add(cls);if(code)s.teachers.set(code,(s.teachers.get(code)||0)+1)};
  for(const p of parts){const subs=p.subj.includes('/')?p.subj.split('/').map(x=>x.trim()).filter(Boolean):[p.subj];
   if(subs.length<2){p.codes.forEach(c=>put(p.key,p.cls,p.subj,c));if(!p.codes.length)put(p.key,p.cls,p.subj,'');continue}
-  const left=[];
-  if(subs.length===p.codes.length&&!p.codes.some(c=>subs.some(x=>teaches(c,x)))){subs.forEach((x,i)=>put(p.key,p.cls,x,p.codes[i]));continue}
-  const placed=new Set();for(const c of p.codes){const own=subs.filter(x=>teaches(c,x));if(own.length===1){put(p.key,p.cls,own[0],c);placed.add(own[0])}else left.push(c)}
-  /* If every subject but one already has its teacher, the remaining teachers take that one (e.g. Hindi/AS with the Assamese teacher known → the others teach Hindi). */
+  const left=[],placed=new Set();
+  for(const c of p.codes){const own=subs.filter(x=>teaches(c,x));if(own.length===1){put(p.key,p.cls,own[0],c);placed.add(own[0])}else left.push(c)}
+  /* If every subject but one already has its teacher, the remaining teachers take that one. Otherwise they stay under the shared name (e.g. "Bio/IT"), so nobody is named for the wrong subject. */
   const open=subs.filter(x=>!placed.has(x));
   if(left.length&&open.length===1)left.forEach(c=>put(p.key,p.cls,open[0],c));else if(left.length)left.forEach(c=>put(p.key,p.cls,p.subj,c))}
  CLASSES=[...clsNames].sort((a,b)=>{const ka=classKey(a),kb=classKey(b);const order=k=>{const r=k.split('|')[0];const R=['BV1','BV2','BV3','I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];return R.indexOf(r)}; return order(ka)-order(kb)||a.localeCompare(b)});
