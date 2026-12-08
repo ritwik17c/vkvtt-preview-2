@@ -27,7 +27,7 @@ function build(){const home=$('#dashboardHome');if(!home||$('#vkvAdminArchitectu
  const rep=move(g2,{dataOpen:'replacements'});relabel(rep,'👩‍🏫 Temporary Replacement Manager','Manage temporary leave-vacancy replacements without rewriting the permanent timetable.');
  const blk=move(g2,{dataOpen:'classBlocks'});if(blk)relabel(blk,'⏸ Class Period Blocks','Stop chosen periods for chosen classes over a date range, e.g. early dismissal. No proxies are needed and their teachers become free.');
  move(g2,{id:'openTimetableIntegrity'});
- g2.append(tile('openWhoTeaches','🔎','Who Teaches?','Find the teacher(s) of any class and subject from the active timetable. Paste a whole list (e.g. marks pending) or browse one class.','who-teaches.html?v=20261208-who-teaches-8'));
+ g2.append(tile('openWhoTeaches','🔎','Who Teaches?','Find the teacher(s) of any class and subject from the active timetable. Paste a whole list (e.g. marks pending) or browse one class.','who-teaches.html?v=20261208-who-teaches-9'));
  g2.append(tile('openMasterOverviewP2','📊','Current Master Overview','Current active-timetable teacher count, class count, entries, active schedule and replacement status.',P2+'admin-master-overview.html?v=2'));
  const oldOverview=findTile({dataOpen:'overview'});if(oldOverview)oldOverview.style.display='none';
 

@@ -57,7 +57,13 @@ function buildIndex(){
  const ordered=t=>{const found=[];for(const c of CODES){const m=re(c).exec(t);if(m&&!found.some(f=>f.c===c))found.push({c,at:m.index})}return found.sort((a,b)=>a.at-b.at).map(f=>f.c)};
  const parts=[];
  for(const r of(M.records||[])){if(!r||!r.class||!r.entry)continue;clsNames.add(r.class);const key=classKey(r.class)||('RAW|'+r.class);const entry=txt(r.entry),recCodes=Array.isArray(r.codes)&&r.codes.length?r.codes.map(txt):ordered(entry);
-  for(const part of entry.split(/\s*(?:;|\||\+|,|\s\/\s|\s&\s)\s*/)){if(!part)continue;let codes=ordered(part),subj=part;for(const c of codes)subj=subj.replace(re(c),'$1');subj=subj.replace(/[\s\-\/,&:]+$/g,'').replace(/^[\s\-\/,&:]+/g,'').trim();if(!codes.length)codes=recCodes;if(!subj)continue;parts.push({key,cls:r.class,subj,codes})}}
+  const pieces=[];for(const part of entry.split(/\s*(?:;|\||\+|,|\s\/\s|\s&\s)\s*/)){if(!part)continue;const codes=ordered(part);let subj=part;for(const c of codes)subj=subj.replace(re(c),'$1');subj=subj.replace(/[\s\-\/,&:]+$/g,'').replace(/^[\s\-\/,&:]+/g,'').trim();pieces.push({subj,codes})}
+  /* Each piece names its own teacher(s) → keep them separate. If any subject piece has no teacher of its own
+     (e.g. "BIO / IT-GP/KCN"), the line is one shared period: treat all its subjects and teachers together,
+     so no teacher is given every subject on the line. */
+  const subjPieces=pieces.filter(x=>x.subj);
+  if(subjPieces.length&&subjPieces.every(x=>x.codes.length))subjPieces.forEach(x=>parts.push({key,cls:r.class,subj:x.subj,codes:x.codes}));
+  else if(subjPieces.length){const subs=[...new Set(subjPieces.flatMap(x=>x.subj.split('/').map(y=>y.trim()).filter(Boolean)))],codes=[...new Set([...pieces.flatMap(x=>x.codes),...recCodes])];parts.push({key,cls:r.class,subj:subs.join('/'),codes})}}
  /* What each teacher teaches, used to split combined entries such as "Hindi/AS", "Maths/CS" or "Bio/IT".
     1. Subjects the teacher takes alone anywhere in the timetable.
     2. Otherwise, the one subject shared by every combined entry the teacher appears in
