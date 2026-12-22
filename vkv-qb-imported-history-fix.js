@@ -1,6 +1,6 @@
 import{getApps,getApp,initializeApp}from'https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js';
 import{getAuth}from'https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js';
-import{getFirestore,collection,getDocs,query,where,limit}from'https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js';
+import{getFirestore,collection,getDocs,query,where,limit,orderBy,startAfter,documentId}from'https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js';
 
 const cfg={apiKey:'AIzaSyDheZpyXghd1aQ9_RLhwpacVriG__wNZW4',authDomain:'vkv-nalbari-timetable.firebaseapp.com',projectId:'vkv-nalbari-timetable',storageBucket:'vkv-nalbari-timetable.firebasestorage.app',messagingSenderId:'791432856951',appId:'1:791432856951:web:61324065a54bef30f98d72'};
 const app=getApps().length?getApp():initializeApp(cfg),auth=getAuth(app),db=getFirestore(app);
@@ -13,9 +13,12 @@ async function loadImportedFixed(){
  try{
   const u=auth.currentUser;if(!u)throw Error('VKVTT sign-in is not restored. Return Home and sign in first.');
   msg.textContent='Loading imported questions…';
-  const map=new Map(),jobs=[getDocs(query(collection(db,'qbQuestions'),where('teacherUid','==',u.uid),limit(500)))];
-  if(u.email)jobs.push(getDocs(query(collection(db,'qbQuestions'),where('teacherEmail','==',mail(u.email)),limit(500))).catch(()=>null));
-  for(const s of await Promise.all(jobs))for(const d of s?.docs||[]){const q={id:d.id,...d.data()};if(imported(q))map.set(d.id,q)}
+  /* Read every page (500 at a time). Before this, each lookup stopped at 500 questions, so the count
+     stuck once a teacher had more than that and new imports could be missed. */
+  const map=new Map();
+  const readAll=async field=>{let last=null;for(let guard=0;guard<40;guard++){const parts=[collection(db,'qbQuestions'),where(field[0],'==',field[1]),orderBy(documentId())];if(last)parts.push(startAfter(last));parts.push(limit(500));const snap=await getDocs(query(...parts));for(const d of snap.docs){const q={id:d.id,...d.data()};if(imported(q))map.set(d.id,q)}msg.textContent=`Loading imported questions… ${map.size} so far`;if(snap.docs.length<500)break;last=snap.docs[snap.docs.length-1]}};
+  await readAll(['teacherUid',u.uid]);
+  if(u.email)await readAll(['teacherEmail',mail(u.email)]).catch(()=>null);
   const rows=[...map.values()].sort((a,b)=>(Number(b.submittedAtMs||b.createdAtMs)||0)-(Number(a.submittedAtMs||a.createdAtMs)||0));
   list.innerHTML=rows.slice(0,100).map(card).join('');
   more.style.display='none';
